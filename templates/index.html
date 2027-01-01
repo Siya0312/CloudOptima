@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CloudOptima · VM placement lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#192541;font:15px/1.45 system-ui}main{width:min(1320px,94%);margin:auto}
+nav,.flex{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+nav{padding:18px 0;border-bottom:1px solid #dae0ec}strong{font-size:22px;letter-spacing:-1px}strong span,a{color:#5445cc}a{text-decoration:none;font-weight:600}a:hover{text-decoration:underline}
+h1{letter-spacing:-1.4px;font-size:34px;line-height:1.15;margin:8px 0 22px}h2{font-size:18px;margin:0 0 14px}small{font-weight:700;color:#6452cb;font-size:11px;letter-spacing:1.6px;text-transform:uppercase}
+p,label,summary{color:#53617c}label{font-size:13px;font-weight:550}button,input,select{border:1px solid #d8ddea;padding:9px 11px;border-radius:8px;font:inherit;color:inherit;background:white}
+input,select{display:block;margin:4px 0;width:100%;font-size:15px;color:#192541}button{background:#5745d4;color:white;border:none;font-weight:650;cursor:pointer}button:hover{filter:brightness(.9)}.quiet{background:#e8e7fa;color:#473a9b}
+.box{padding:22px;border:1px solid #e0e4ef;border-radius:18px;background:white;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:20px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.hero{background:linear-gradient(110deg,#16244a,#393485);color:white;padding:25px 28px}.hero small{color:#a4ede1}.hero h2{font-size:26px;margin:6px 0}.hero p{color:#e2defc;margin:4px 0}.hero a{color:white}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-size:14px}
+td,th{padding:13px 8px;border-bottom:1px solid #e9ebf5}th{color:#606e88;font-size:12px}td:first-child,th:first-child{text-align:left} .win{background:#e1faf3;color:#076854}
+.track{background:#eef0f8;border-radius:5px;overflow:hidden;margin-top:5px}.bar{height:9px;background:#7667de;border-radius:5px}.win .bar{background:#129981}
+summary{cursor:pointer;font-weight:650;padding:8px 0}.labels{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.mini{font-size:13px;display:flex;align-items:center;gap:10px;margin:9px 0}.mini .track{flex:1;margin:0}.mini .bar{height:14px}.mini span{width:30px}
+.login{max-width:410px;margin:9vh auto}.login input{margin-bottom:18px}.full{width:100%;margin-top:14px;padding:13px}
+@media(max-width:900px){.grid,.labels{grid-template-columns:1fr}.box{padding:16px}nav{overflow-wrap:anywhere}}
+</style><main>
+{% macro token() %}<input type="hidden" name="token" value="{{session.token}}">{% endmacro %}
+<nav><strong>◈ Cloud<span>Optima</span></strong>
+{% if student %}<form class="flex" method="post" action="/account/logout">{{token()}}{{student.email}}<button class="quiet">Sign out</button></form>{% else %}Cloud Computing Lab · 09 / 10{% endif %}</nav>
+{% for m in get_flashed_messages() %}<p class="box" role="alert">{{m}}</p>{% endfor %}
+{% if not student %}
+<form class="box login" method="post" action="/account/{{'register' if register else 'login'}}">{{token()}}
+<small>Cloud simulation lab</small><h1>{{'Create account' if register else 'Sign in'}}</h1>
+<p>Compare placement policies on the same virtual workload and save your experiments.</p>
+<label>Email<input type="email" name="email" maxlength="254" required></label>
+<label>Password<input type="password" name="password" minlength="8" maxlength="128" placeholder="At least 8 characters" required></label>
+<button class="full">{{'Create account' if register else 'Sign in'}}</button>
+<p><a href="{{'/' if register else '/?register'}}">{{'Back to sign in' if register else 'Create account'}}</a></p></form>
+{% else %}
+<div class="flex" style="margin-top:22px"><h1>VM placement lab</h1><a href="/">Reset to example</a></div>
+<div class="grid"><form method="post" action="/run" class="box" style="align-self:start">{{token()}}
+<h2>Infrastructure</h2><div class="pair">
+{% for k,field in fields.items() %}
+{% if k=='vms' %}</div><h2 style="margin-top:18px">Workload</h2><div class="pair">{% endif %}
+<label>{{field[0]}}<input name="{{k}}" type="number" required min="{{field[2]}}" max="{{field[3]}}" value="{{params[k]}}"></label>
+{% endfor %}</div><br><label>Compare by<select name="goal">{% for k,g in goals.items() %}<option value="{{k}}" {{'selected' if k==goal}}>{{g}}</option>{% endfor %}</select></label>
+<button class="full">Run &amp; save simulation</button></form>
+<div>
+<section class="box hero"><div class="flex"><small>{{'Saved run #' ~ run.id if run else 'Example · unsaved'}} / {{goals[goal]}}</small>
+{% if run %}<a href="/csv/{{run.id}}">↓ Export CSV</a>{% endif %}</div>
+<h2>{{'Tie · ' if winners|length>1}}{{winners|join(' · ')}}</h2>
+<p>{{params.vms}} VM requests · {{params.sites*params.hosts}} available hosts · {{rows[0].capacity}} VMs per host at most</p>
+<p>{% if high>best %}{{'%.1f'|format(100*(high-best)/high)}}% {{'shorter makespan' if goal=='time' else 'lower ' ~ goal}} than the highest estimate.{% else %}All policies have the same {{goal}} for this workload.{% endif %}</p></section>
+<section class="box"><h2>Policy comparison</h2><div style="overflow:auto"><table><tr><th>Placement</th><th>Hosts used</th><th>CPU use</th><th>Finish</th><th>Energy</th><th>Cost</th></tr>
+{% for r in rows %}<tr class="{{'win' if r.name in winners}}"><td><b>{{r.name}}</b><div class="track"><div class="bar" style="width:{{100*r[goal]/high}}%"></div></div></td>
+<td>{{r.active}}</td><td>{{'%.1f'|format(r.util)}}%</td><td>{{r.time}} min</td><td>{{'%.4f'|format(r.energy)}} kWh</td><td>₹{{'%.2f'|format(r.cost)}}</td></tr>{% endfor %}</table></div>
+<p style="font-size:13px;margin-bottom:0">Bars show relative {{goal}}. Shorter is better. Green marks the best result for the selected goal.</p></section>
+<section class="box"><h2>Host uptime · minutes</h2><div class="labels">
+{% for r in rows %}<div><b>{{r.name}}</b>{% for x in r.ends %}<div class="mini"><span>H{{loop.index}}</span><div class="track"><div class="bar" style="width:{{100*x/peak}}%;background:{{'#129981' if r.name in winners else '#7667de'}}"></div></div>{{x}}</div>{% endfor %}</div>{% endfor %}</div>
+<p>Hosts are numbered across datacenters. Zero means unused.</p>
+<details><summary>Calculation assumptions</summary><p>One job per VM. The seed fixes random integer durations from 1 to the maximum in minutes. Requests queue in arrival order when full. Hosts have identical capacities and no network delay. Used hosts run from minute zero through their last job.</p>
+<p>Cost = total host hours × hourly rate. CPU use = busy core-minutes / powered core-minutes. Power = 90 W + 130 W × CPU fraction. Energy integrates power over host uptime. All values are simulated.</p></details>
+<details><summary>VM assignment details</summary>{% for r in rows %}<h3>{{r.name}}</h3><div style="overflow:auto;max-height:270px"><table><tr>{% for t in ['VM','DC','Local host','Start','Duration','Finish'] %}<th>{{t}}</th>{% endfor %}</tr>{% for line in r.trace %}<tr>{% for v in line %}<td>{{v}}</td>{% endfor %}</tr>{% endfor %}</table></div>{% endfor %}</details></section>
+<section class="box"><h2>Recent runs</h2>{% for item in history %}<form class="flex" method="post" action="/delete/{{item.id}}" style="margin:8px 0">{{token()}}<a href="/?run={{item.id}}">#{{item.id}} · {{item.settings.vms}} VMs · {{goals[item.goal]}} · Seed {{item.settings.seed}}</a><button class="quiet" onclick="return confirm('Delete this saved run?')">Delete</button></form>{% else %}Run a simulation to save your first comparison.{% endfor %}</section>
+</div></div>{% endif %}</main></html>
